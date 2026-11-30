@@ -26,6 +26,7 @@
 #include <iris/xmpp-core/xmpp_clientstream.h>
 
 #include <QDomDocument>
+#include <QByteArray>
 #include <QHostAddress>
 #include <QObject>
 #include <QPair>
@@ -161,6 +162,7 @@ public:
     void setOptSSL(bool);
     void setOptTlsSrv(bool);
     void setOptProxyProtocol(bool);
+    QByteArray takeProxyProtocolHeader();
 
     void changePollInterval(int secs);
 

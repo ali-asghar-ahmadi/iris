@@ -164,6 +164,7 @@ public:
     bool    opt_directtls = false; //!< Whether to use direct TLS support
     bool    opt_srvtls    = true;  //!< Whether to lookup tls port from SRV
     bool    opt_proxyProtocol = false;
+    QByteArray proxyProtocolHeader;
     Proxy   proxy;                 //!< Proxy configuration
     QUrl    remoteDns;             //!< DNS server queried through the proxy, see setRemoteDns()
 
@@ -197,6 +198,7 @@ void AdvancedConnector::cleanup()
     // destroy the bytestream, if there is one
     delete d->bs;
     d->bs = nullptr;
+    d->proxyProtocolHeader.clear();
 
     setUseSSL(false);
     setPeerAddressNone();
@@ -382,6 +384,13 @@ void AdvancedConnector::setOptProxyProtocol(bool value)
     d->opt_proxyProtocol = value;
 }
 
+QByteArray AdvancedConnector::takeProxyProtocolHeader()
+{
+    QByteArray header = d->proxyProtocolHeader;
+    d->proxyProtocolHeader.clear();
+    return header;
+}
+
 void AdvancedConnector::connectToServer(const QString &server)
 {
 #ifdef XMPP_DEBUG
@@ -497,19 +506,6 @@ void AdvancedConnector::bs_connected()
 #ifdef XMPP_DEBUG
     XDEBUG;
 #endif
-    if (d->opt_proxyProtocol) {
-        auto *socket = qobject_cast<BSocket *>(d->bs);
-        QByteArray header;
-        if (!socket
-            || !createProxyProtocolV1Header(socket->address(), socket->port(), socket->peerAddress(),
-                                            socket->peerPort(), header)
-            || socket->write(header) != header.size()) {
-            cleanup();
-            d->errorCode = ErrProxyProtocol;
-            emit error();
-            return;
-        }
-    }
     if (d->proxy.type() == Proxy::None) {
         QHostAddress h = (static_cast<BSocket *>(d->bs))->peerAddress();
         quint16      p = (static_cast<BSocket *>(d->bs))->peerPort();
@@ -532,6 +528,27 @@ void AdvancedConnector::bs_connected()
         if (!d->targetHost.isEmpty())
             d->host = d->targetHost;
         releaseResolver();
+    }
+
+    if (d->opt_proxyProtocol) {
+        auto *socket = qobject_cast<BSocket *>(d->bs);
+        QByteArray header;
+        if (!socket
+            || !createProxyProtocolV1Header(socket->address(), socket->port(), socket->peerAddress(),
+                                            socket->peerPort(), header)) {
+            cleanup();
+            d->errorCode = ErrProxyProtocol;
+            emit error();
+            return;
+        }
+        if (useSSL()) {
+            d->proxyProtocolHeader = header;
+        } else if (socket->write(header) != header.size()) {
+            cleanup();
+            d->errorCode = ErrProxyProtocol;
+            emit error();
+            return;
+        }
     }
     d->mode = Connected;
     emit connected();

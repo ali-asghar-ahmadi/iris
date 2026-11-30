@@ -650,6 +650,11 @@ void ClientStream::ss_tlsHandshaken()
         emit securityLayerActivated(LayerTLS);
     if (!self)
         return;
+    if (auto *connector = qobject_cast<AdvancedConnector *>(d->conn)) {
+        const QByteArray proxyHeader = connector->takeProxyProtocolHeader();
+        if (!proxyHeader.isEmpty())
+            d->ss->write(proxyHeader);
+    }
     d->client.setAllowPlain(d->allowPlain == AllowPlain || d->allowPlain == AllowPlainOverTLS);
     processNext();
 }
